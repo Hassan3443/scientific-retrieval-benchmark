@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scientific Retrieval Benchmark: BM25, dense, hybrid, reranker</title>
+<style>
+:root{--bg:#0a0e1a;--card:#111827;--line:#1f2a44;--tx:#e5e7eb;--mut:#94a3b8;--a:#2dd4bf;--b:#818cf8;--good:#22c55e}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#14233f 0,transparent 60%),var(--bg);color:var(--tx);font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:28px;margin:0 0 6px;background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+p.sub{color:var(--mut);margin:0 0 18px;max-width:760px}
+.tabs{display:flex;gap:8px;margin:14px 0}.tab{background:var(--card);border:1px solid var(--line);color:var(--tx);padding:7px 14px;border-radius:999px;cursor:pointer;font:inherit}
+.tab.on{border-color:var(--a);color:var(--a)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+.bar{display:grid;grid-template-columns:230px 1fr 58px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.track{background:#0b1222;border-radius:6px;height:16px;overflow:hidden}.fill{height:100%;border-radius:6px;background:linear-gradient(90deg,var(--b),var(--a));width:0;transition:width .9s ease}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+select{width:100%;background:#0b1222;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:12px}
+.col{background:#0b1222;border:1px solid var(--line);border-radius:12px;padding:10px}.col h4{margin:0 0 8px;font-size:12px;color:var(--mut);display:flex;justify-content:space-between}
+.doc{border-left:3px solid #334155;padding:4px 8px;margin:6px 0;font-size:12px;border-radius:2px}
+.doc.rel{border-left-color:var(--good);background:#0f2a1f}.doc b{display:block;font-size:12px}.doc span{color:var(--mut)}
+.note{color:var(--mut);font-size:12.5px}.legend{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+a{color:var(--a)}
+@media(max-width:640px){.bar{grid-template-columns:1fr 54px}.bar .lab{grid-column:1/-1}}
+@media(prefers-reduced-motion:reduce){.fill{transition:none}}
+</style></head><body><div class="wrap">
+<h1>Scientific Retrieval Benchmark</h1>
+<p class="sub">Five ways to search scientific text, evaluated on two public BEIR datasets with human relevance labels: BM25, a dense retriever (MiniLM), two hybrids, and a cross-encoder reranker. All numbers come from the code in the repository. <a href="https://github.com/Hassan3443/scientific-retrieval-benchmark">Source and README</a>.</p>
+<div class="tabs" id="tabs"></div>
+<div class="panel"><b id="ttl"></b><div id="bars"></div><p class="note" id="bnote"></p></div>
+<div class="panel"><b>Browse queries</b> <span class="note">(first 40 test queries of the dataset, in file order, not hand-picked)</span>
+<select id="sel"></select><div class="legend"><span><i class="sw" style="background:var(--good)"></i>labelled relevant by the dataset</span><span><i class="sw" style="background:#334155"></i>not labelled relevant (may still be on topic; the labels are incomplete)</span></div>
+<div class="cols" id="cols"></div></div>
+<p class="note">Method details, tuning protocol, significance tests and limits are in the README. nDCG@10 bars show the mean over all test queries, not the 40 shown here.</p>
+</div>
+<script>
+let D,ds;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+fetch('demo_data.json').then(r=>r.json()).then(d=>{D=d.datasets;const t=document.getElementById('tabs');
+Object.keys(D).forEach((k,i)=>{const b=document.createElement('button');b.className='tab';b.textContent=k;b.onclick=()=>show(k);t.appendChild(b);if(i==0)ds=k});show(ds)});
+function show(k){ds=k;const d=D[k];[...document.querySelectorAll('.tab')].forEach(b=>b.classList.toggle('on',b.textContent==k));
+document.getElementById('ttl').textContent=k+': nDCG@10 on '+d.n_test+' test queries ('+d.n_docs+' documents)';
+const bars=document.getElementById('bars');bars.innerHTML='';const max=Math.max(...Object.values(d.summary).map(s=>s['ndcg@10']));
+Object.entries(d.summary).forEach(([n,s])=>{const r=document.createElement('div');r.className='bar';r.innerHTML='<span class="lab">'+esc(n)+'</span><div class="track"><div class="fill"></div></div><span class="num">'+s['ndcg@10'].toFixed(3)+'</span>';bars.appendChild(r);setTimeout(()=>r.querySelector('.fill').style.width=(100*s['ndcg@10']/(max*1.05))+'%',30)});
+document.getElementById('bnote').textContent='Weighted hybrid: dense weight '+d.alpha+' chosen on the tuning split, never on the test queries.';
+const sel=document.getElementById('sel');sel.innerHTML='';d.queries.forEach((q,i)=>{const o=document.createElement('option');o.value=i;o.textContent=q.text.slice(0,110);sel.appendChild(o)});
+sel.onchange=()=>q(+sel.value);q(0)}
+function q(i){const d=D[ds],it=d.queries[i],rel=new Set(it.relevant),c=document.getElementById('cols');c.innerHTML='';
+Object.keys(d.summary).forEach(n=>{const col=document.createElement('div');col.className='col';col.innerHTML='<h4><span>'+esc(n)+'</span><span>nDCG '+it.ndcg[n].toFixed(2)+'</span></h4>'+it.top[n].map(id=>{const x=d.docs[id];return '<div class="doc'+(rel.has(id)?' rel':'')+'"><b>'+esc(x[0]||'(no title)')+'</b><span>'+esc(x[1].slice(0,150))+'</span></div>'}).join('');c.appendChild(col)})}
+</script></body></html>
